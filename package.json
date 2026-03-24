@@ -1,0 +1,39 @@
+{
+  "name": "soc-dashboard",
+  "version": "1.0.0",
+  "description": "Security Operations Center Dashboard - Real-time threat detection and alert management console",
+  "main": "index.html",
+  "scripts": {
+    "test": "node test.js",
+    "serve": "npx serve",
+    "lint": "echo 'No linter configured'",
+    "prepare": "npm run test"
+  },
+  "keywords": [
+    "security",
+    "soc",
+    "xdr",
+    "threat-detection",
+    "cybersecurity",
+    "dashboard",
+    "siem",
+    "threat-intelligence",
+    "mitre-attack"
+  ],
+  "author": "SOC Dashboard Contributors",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/soc-dashboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/soc-dashboard/issues"
+  },
+  "homepage": "https://github.com/yourusername/soc-dashboard#readme",
+  "devDependencies": {
+    "playwright": "^1.40.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

@@ -1,0 +1,2472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOC Dashboard - Threat Detection Console</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-card: #1f2937;
+            --bg-card-hover: #2d3748;
+            --accent-safe: #00ff88;
+            --accent-warning: #ffaa00;
+            --accent-critical: #ff3366;
+            --accent-info: #00d4ff;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --border-color: #374151;
+            --glow-green: 0 0 20px rgba(0, 255, 136, 0.3);
+            --glow-cyan: 0 0 20px rgba(0, 212, 255, 0.3);
+            --glow-red: 0 0 20px rgba(255, 51, 102, 0.3);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Header */
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 64px;
+            background: linear-gradient(180deg, var(--bg-secondary) 0%, rgba(17, 24, 39, 0.95) 100%);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            padding: 0 24px;
+            z-index: 1000;
+            backdrop-filter: blur(12px);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 18px;
+            color: var(--accent-safe);
+            text-shadow: var(--glow-green);
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, var(--accent-safe) 0%, var(--accent-info) 100%);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .header-search {
+            flex: 1;
+            max-width: 480px;
+            margin: 0 40px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 16px 10px 44px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--accent-info);
+            box-shadow: var(--glow-cyan);
+        }
+
+        .search-wrapper {
+            position: relative;
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-secondary);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .header-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .header-btn:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-primary);
+            border-color: var(--accent-info);
+        }
+
+        .notification-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            width: 18px;
+            height: 18px;
+            background: var(--accent-critical);
+            border-radius: 50%;
+            font-size: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 12px 6px 6px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .user-profile:hover {
+            border-color: var(--accent-info);
+        }
+
+        .user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-info) 0%, var(--accent-safe) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .user-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            position: fixed;
+            top: 64px;
+            left: 0;
+            bottom: 0;
+            width: 240px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            padding: 24px 12px;
+            z-index: 900;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar.collapsed {
+            width: 72px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 4px;
+            white-space: nowrap;
+        }
+
+        .nav-item:hover {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(0, 255, 136, 0.15) 0%, transparent 100%);
+            color: var(--accent-safe);
+            border-left: 3px solid var(--accent-safe);
+        }
+
+        .nav-icon {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+
+        .nav-text {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .sidebar.collapsed .nav-text {
+            display: none;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: 240px;
+            margin-top: 64px;
+            padding: 24px;
+            min-height: calc(100vh - 64px);
+            transition: all 0.3s ease;
+        }
+
+        .main-content.expanded {
+            margin-left: 72px;
+        }
+
+        .page-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .page-title span {
+            color: var(--accent-safe);
+        }
+
+        .live-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--accent-safe);
+            background: rgba(0, 255, 136, 0.1);
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-safe);
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        /* Dashboard Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 20px;
+        }
+
+        /* Security Score Card */
+        .security-score-card {
+            grid-column: span 3;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .security-score-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-safe), var(--accent-info));
+        }
+
+        .card-title {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            font-weight: 500;
+        }
+
+        .score-gauge {
+            position: relative;
+            width: 160px;
+            height: 160px;
+            margin: 0 auto 16px;
+        }
+
+        .score-gauge svg {
+            transform: rotate(-90deg);
+        }
+
+        .score-bg {
+            fill: none;
+            stroke: var(--bg-primary);
+            stroke-width: 12;
+        }
+
+        .score-fill {
+            fill: none;
+            stroke: url(#scoreGradient);
+            stroke-width: 12;
+            stroke-linecap: round;
+            stroke-dasharray: 377;
+            stroke-dashoffset: 377;
+            transition: stroke-dashoffset 1.5s ease;
+        }
+
+        .score-value {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .score-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 42px;
+            font-weight: 700;
+            color: var(--accent-safe);
+            text-shadow: var(--glow-green);
+            line-height: 1;
+        }
+
+        .score-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .score-trend {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 13px;
+            color: var(--accent-safe);
+            margin-top: 12px;
+        }
+
+        /* Statistics Cards */
+        .stats-grid {
+            grid-column: span 9;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-info);
+            box-shadow: var(--glow-cyan);
+        }
+
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+        }
+
+        .stat-icon.threats {
+            background: rgba(255, 51, 102, 0.15);
+            color: var(--accent-critical);
+        }
+
+        .stat-icon.blocked {
+            background: rgba(0, 255, 136, 0.15);
+            color: var(--accent-safe);
+        }
+
+        .stat-icon.incidents {
+            background: rgba(255, 170, 0, 0.15);
+            color: var(--accent-warning);
+        }
+
+        .stat-icon.mttd {
+            background: rgba(0, 212, 255, 0.15);
+            color: var(--accent-info);
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .stat-trend {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+        }
+
+        .stat-trend.up {
+            color: var(--accent-critical);
+        }
+
+        .stat-trend.down {
+            color: var(--accent-safe);
+        }
+
+        /* Threat Map Card */
+        .threat-map-card {
+            grid-column: span 8;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            position: relative;
+        }
+
+        .threat-map-card .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .map-container {
+            height: 320px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: var(--bg-primary);
+        }
+
+        #threatMap {
+            height: 100%;
+            width: 100%;
+        }
+
+        .map-legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 16px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.critical { background: var(--accent-critical); }
+        .legend-dot.high { background: var(--accent-warning); }
+        .legend-dot.medium { background: var(--accent-info); }
+
+        /* Alert Feed Card */
+        .alert-feed-card {
+            grid-column: span 4;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            max-height: 420px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .view-all-btn {
+            font-size: 12px;
+            color: var(--accent-info);
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+
+        .view-all-btn:hover {
+            color: var(--accent-safe);
+        }
+
+        .alert-filters {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .filter-btn {
+            padding: 6px 12px;
+            font-size: 11px;
+            border-radius: 6px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .filter-btn.active {
+            background: rgba(0, 255, 136, 0.15);
+            border-color: var(--accent-safe);
+            color: var(--accent-safe);
+        }
+
+        .alert-list {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .alert-item {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 14px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .alert-item:hover {
+            border-color: var(--accent-info);
+            transform: translateX(4px);
+        }
+
+        .alert-item.critical {
+            border-left: 3px solid var(--accent-critical);
+        }
+
+        .alert-item.high {
+            border-left: 3px solid var(--accent-warning);
+        }
+
+        .alert-item.medium {
+            border-left: 3px solid var(--accent-info);
+        }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+
+        .alert-type {
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .alert-severity {
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .severity-critical {
+            background: rgba(255, 51, 102, 0.2);
+            color: var(--accent-critical);
+        }
+
+        .severity-high {
+            background: rgba(255, 170, 0, 0.2);
+            color: var(--accent-warning);
+        }
+
+        .severity-medium {
+            background: rgba(0, 212, 255, 0.2);
+            color: var(--accent-info);
+        }
+
+        .severity-low {
+            background: rgba(156, 163, 175, 0.2);
+            color: var(--text-secondary);
+        }
+
+        .alert-description {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        .alert-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .alert-time {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .alert-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .alert-action {
+            font-size: 10px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: var(--bg-card);
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .alert-action:hover {
+            color: var(--text-primary);
+            background: var(--border-color);
+        }
+
+        /* MITRE ATT&CK Matrix */
+        .mitre-card {
+            grid-column: span 6;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .mitre-matrix {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+        }
+
+        .mitre-tactic {
+            text-align: center;
+        }
+
+        .mitre-tactic-name {
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mitre-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 4px;
+        }
+
+        .mitre-cell {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 4px;
+            background: var(--bg-primary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .mitre-cell:hover {
+            transform: scale(1.15);
+            z-index: 10;
+        }
+
+        .mitre-cell.level-0 { background: rgba(156, 163, 175, 0.2); }
+        .mitre-cell.level-1 { background: rgba(0, 212, 255, 0.3); }
+        .mitre-cell.level-2 { background: rgba(255, 170, 0, 0.4); }
+        .mitre-cell.level-3 { background: rgba(255, 51, 102, 0.5); }
+
+        .mitre-tooltip {
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 11px;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 100;
+        }
+
+        .mitre-cell:hover .mitre-tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* Network Activity Chart */
+        .network-card {
+            grid-column: span 6;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .chart-container {
+            height: 240px;
+            position: relative;
+        }
+
+        .network-legend {
+            display: flex;
+            justify-content: center;
+            gap: 24px;
+            margin-top: 16px;
+        }
+
+        /* Endpoints Grid */
+        .endpoints-card {
+            grid-column: span 6;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .endpoints-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 10px;
+        }
+
+        .endpoint-item {
+            aspect-ratio: 1;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .endpoint-item:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-info);
+        }
+
+        .endpoint-item.healthy {
+            border-color: rgba(0, 255, 136, 0.3);
+        }
+
+        .endpoint-item.warning {
+            border-color: rgba(255, 170, 0, 0.3);
+        }
+
+        .endpoint-item.compromised {
+            border-color: rgba(255, 51, 102, 0.3);
+            animation: threatPulse 2s infinite;
+        }
+
+        @keyframes threatPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 51, 102, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(255, 51, 102, 0); }
+        }
+
+        .endpoint-icon {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        .endpoint-status {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            position: absolute;
+            top: 6px;
+            right: 6px;
+        }
+
+        .status-healthy { background: var(--accent-safe); }
+        .status-warning { background: var(--accent-warning); }
+        .status-compromised { background: var(--accent-critical); }
+
+        .endpoint-label {
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        /* Incidents Table */
+        .incidents-card {
+            grid-column: span 12;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .incidents-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .incidents-table th {
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+
+        .incidents-table th:hover {
+            color: var(--accent-info);
+        }
+
+        .incidents-table td {
+            padding: 16px;
+            font-size: 13px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .incidents-table tr:hover td {
+            background: var(--bg-primary);
+        }
+
+        .incident-id {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-info);
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .status-badge.active {
+            background: rgba(255, 51, 102, 0.15);
+            color: var(--accent-critical);
+        }
+
+        .status-badge.investigating {
+            background: rgba(255, 170, 0, 0.15);
+            color: var(--accent-warning);
+        }
+
+        .status-badge.resolved {
+            background: rgba(0, 255, 136, 0.15);
+            color: var(--accent-safe);
+        }
+
+        .assignee {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .assignee-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-info), var(--accent-safe));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 20px;
+        }
+
+        .pagination-info {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .pagination-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .page-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .page-btn:hover, .page-btn.active {
+            background: var(--accent-safe);
+            color: var(--bg-primary);
+            border-color: var(--accent-safe);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        /* Toast Notifications */
+        .toast-container {
+            position: fixed;
+            top: 80px;
+            right: 24px;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .toast {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px 20px;
+            min-width: 320px;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            animation: slideIn 0.3s ease;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .toast.critical {
+            border-left: 4px solid var(--accent-critical);
+        }
+
+        .toast.warning {
+            border-left: 4px solid var(--accent-warning);
+        }
+
+        .toast-icon {
+            font-size: 20px;
+        }
+
+        .toast-content {
+            flex: 1;
+        }
+
+        .toast-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .toast-message {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .toast-close {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        /* Leaflet Custom Styles */
+        .leaflet-container {
+            background: var(--bg-primary);
+        }
+
+        .threat-marker {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid white;
+            animation: markerPulse 2s infinite;
+        }
+
+        .threat-marker.critical {
+            background: var(--accent-critical);
+            box-shadow: 0 0 10px var(--accent-critical);
+        }
+
+        .threat-marker.high {
+            background: var(--accent-warning);
+            box-shadow: 0 0 10px var(--accent-warning);
+        }
+
+        .threat-marker.medium {
+            background: var(--accent-info);
+            box-shadow: 0 0 10px var(--accent-info);
+        }
+
+        @keyframes markerPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.7; }
+        }
+
+        /* Responsive */
+        @media (max-width: 1400px) {
+            .dashboard-grid {
+                grid-template-columns: repeat(8, 1fr);
+            }
+            .security-score-card { grid-column: span 3; }
+            .stats-grid { grid-column: span 5; }
+            .threat-map-card { grid-column: span 8; }
+            .alert-feed-card { grid-column: span 4; }
+            .mitre-card { grid-column: span 6; }
+            .network-card { grid-column: span 6; }
+            .endpoints-card { grid-column: span 6; }
+        }
+
+        @media (max-width: 1024px) {
+            .sidebar { width: 72px; }
+            .main-content { margin-left: 72px; }
+            .dashboard-grid { grid-template-columns: repeat(6, 1fr); }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .threat-map-card { grid-column: span 6; }
+            .alert-feed-card { grid-column: span 6; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">🛡️</div>
+            <span>THREAT<span style="color: var(--accent-info);">GUARD</span></span>
+        </div>
+        <div class="header-search">
+            <div class="search-wrapper">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.35-4.35"></path>
+                </svg>
+                <input type="text" class="search-input" placeholder="Search threats, alerts, endpoints...">
+            </div>
+        </div>
+        <div class="header-actions">
+            <button class="header-btn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 20V10"></path>
+                    <path d="M12 20V4"></path>
+                    <path d="M6 20v-6"></path>
+                </svg>
+            </button>
+            <button class="header-btn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+                </svg>
+                <span class="notification-badge">3</span>
+            </button>
+            <button class="header-btn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+            </button>
+            <div class="user-profile">
+                <div class="user-avatar">JD</div>
+                <span class="user-name">John Doe</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="nav-item active">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="9"></rect>
+                <rect x="14" y="3" width="7" height="5"></rect>
+                <rect x="14" y="12" width="7" height="9"></rect>
+                <rect x="3" y="16" width="7" height="5"></rect>
+            </svg>
+            <span class="nav-text">Dashboard</span>
+        </div>
+        <div class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span class="nav-text">Alerts</span>
+        </div>
+        <div class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span class="nav-text">Threats</span>
+        </div>
+        <div class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="20" x2="18" y2="10"></line>
+                <line x1="12" y1="20" x2="12" y2="4"></line>
+                <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+            <span class="nav-text">Analytics</span>
+        </div>
+        <div class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span class="nav-text">Intel Feed</span>
+        </div>
+        <div class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span class="nav-text">Settings</span>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <h1 class="page-title">
+            Security Dashboard
+            <span class="live-indicator">
+                <span class="live-dot"></span>
+                LIVE
+            </span>
+        </h1>
+
+        <div class="dashboard-grid">
+            <!-- Security Score Card -->
+            <div class="security-score-card">
+                <div class="card-title">Security Score</div>
+                <div class="score-gauge">
+                    <svg width="160" height="160" viewBox="0 0 160 160">
+                        <defs>
+                            <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" style="stop-color:#ff3366"/>
+                                <stop offset="50%" style="stop-color:#ffaa00"/>
+                                <stop offset="100%" style="stop-color:#00ff88"/>
+                            </linearGradient>
+                        </defs>
+                        <circle class="score-bg" cx="80" cy="80" r="60"/>
+                        <circle class="score-fill" id="scoreFill" cx="80" cy="80" r="60"/>
+                    </svg>
+                    <div class="score-value">
+                        <div class="score-number" id="scoreValue">87</div>
+                        <div class="score-label">out of 100</div>
+                    </div>
+                </div>
+                <div class="score-trend">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                        <polyline points="17 6 23 6 23 12"></polyline>
+                    </svg>
+                    <span>+3.2% from last week</span>
+                </div>
+            </div>
+
+            <!-- Statistics Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon threats">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        </svg>
+                    </div>
+                    <div class="stat-value" id="threatsCount">1,247</div>
+                    <div class="stat-label">Threats Detected</div>
+                    <div class="stat-trend up">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="18 15 12 9 6 15"></polyline>
+                        </svg>
+                        +12.5%
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon blocked">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="m9 12 2 2 4-4"></path>
+                        </svg>
+                    </div>
+                    <div class="stat-value" id="blockedCount">3,891</div>
+                    <div class="stat-label">Attacks Blocked</div>
+                    <div class="stat-trend down">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                        -8.3%
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon incidents">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                    </div>
+                    <div class="stat-value" id="incidentsCount">23</div>
+                    <div class="stat-label">Active Incidents</div>
+                    <div class="stat-trend up">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="18 15 12 9 6 15"></polyline>
+                        </svg>
+                        +5
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon mttd">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </div>
+                    <div class="stat-value">4.2m</div>
+                    <div class="stat-label">Mean Time to Detect</div>
+                    <div class="stat-trend down">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                        -15.2%
+                    </div>
+                </div>
+            </div>
+
+            <!-- Threat Map Card -->
+            <div class="threat-map-card">
+                <div class="card-header">
+                    <div class="card-title">Global Threat Distribution</div>
+                </div>
+                <div class="map-container">
+                    <div id="threatMap"></div>
+                </div>
+                <div class="map-legend">
+                    <div class="legend-item">
+                        <span class="legend-dot critical"></span>
+                        <span>Critical</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-dot high"></span>
+                        <span>High</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-dot medium"></span>
+                        <span>Medium</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alert Feed Card -->
+            <div class="alert-feed-card">
+                <div class="card-header">
+                    <div class="card-title">Recent Alerts</div>
+                    <span class="view-all-btn">View All →</span>
+                </div>
+                <div class="alert-filters">
+                    <button class="filter-btn active">All</button>
+                    <button class="filter-btn">Critical</button>
+                    <button class="filter-btn">High</button>
+                </div>
+                <div class="alert-list" id="alertList">
+                    <!-- Alerts will be populated by JavaScript -->
+                </div>
+            </div>
+
+            <!-- MITRE ATT&CK Matrix -->
+            <div class="mitre-card">
+                <div class="card-header">
+                    <div class="card-title">MITRE ATT&CK Coverage</div>
+                </div>
+                <div class="mitre-matrix">
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Initial Access</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-3" data-technique="Phishing"></div>
+                            <div class="mitre-cell level-2" data-technique="Exploit Public"></div>
+                            <div class="mitre-cell level-1" data-technique="Hardware"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Execution</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-2" data-technique="Malicious Code"></div>
+                            <div class="mitre-cell level-2" data-technique="Scripting"></div>
+                            <div class="mitre-cell level-1" data-technique="User Execution"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Persistence</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-2" data-technique="Registry Run"></div>
+                            <div class="mitre-cell level-1" data-technique="Scheduled Task"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Priv Esc</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-2" data-technique="Sudo Weakness"></div>
+                            <div class="mitre-cell level-2" data-technique="Kernel Exploit"></div>
+                            <div class="mitre-cell level-1" data-technique="Token Theft"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Defense Evasion</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-3" data-technique="Obfuscation"></div>
+                            <div class="mitre-cell level-2" data-technique="Disable Security"></div>
+                            <div class="mitre-cell level-1" data-technique="File Deletion"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                    <div class="mitre-tactic">
+                        <div class="mitre-tactic-name">Lateral Move</div>
+                        <div class="mitre-grid">
+                            <div class="mitre-cell level-2" data-technique="Pass-the-Hash"></div>
+                            <div class="mitre-cell level-1" data-technique="Remote Desktop"></div>
+                            <div class="mitre-cell level-1" data-technique="SMB Exploit"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                            <div class="mitre-cell level-0"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="map-legend" style="margin-top: 20px;">
+                    <div class="legend-item">
+                        <span class="legend-dot critical"></span>
+                        <span>High Detection</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-dot high"></span>
+                        <span>Medium Detection</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-dot medium"></span>
+                        <span>Low Detection</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Network Activity Chart -->
+            <div class="network-card">
+                <div class="card-header">
+                    <div class="card-title">Network Activity</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="networkChart"></canvas>
+                </div>
+                <div class="network-legend">
+                    <div class="legend-item">
+                        <span style="width: 12px; height: 3px; background: #00d4ff; border-radius: 2px;"></span>
+                        <span>Inbound</span>
+                    </div>
+                    <div class="legend-item">
+                        <span style="width: 12px; height: 3px; background: #00ff88; border-radius: 2px;"></span>
+                        <span>Outbound</span>
+                    </div>
+                    <div class="legend-item">
+                        <span style="width: 12px; height: 3px; background: #ff3366; border-radius: 2px;"></span>
+                        <span>Blocked</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Endpoints Grid -->
+            <div class="endpoints-card">
+                <div class="card-header">
+                    <div class="card-title">Endpoint Status</div>
+                    <span style="font-size: 12px; color: var(--accent-safe);">42 Protected</span>
+                </div>
+                <div class="endpoints-grid" id="endpointsGrid">
+                    <!-- Endpoints will be populated by JavaScript -->
+                </div>
+            </div>
+
+            <!-- Incidents Table -->
+            <div class="incidents-card">
+                <div class="card-header">
+                    <div class="card-title">Recent Incidents</div>
+                </div>
+                <table class="incidents-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Severity</th>
+                            <th>Status</th>
+                            <th>Assigned To</th>
+                            <th>Detected</th>
+                        </tr>
+                    </thead>
+                    <tbody id="incidentsTable">
+                        <!-- Incidents will be populated by JavaScript -->
+                    </tbody>
+                </table>
+                <div class="pagination">
+                    <span class="pagination-info">Showing 1-10 of 156 incidents</span>
+                    <div class="pagination-controls">
+                        <button class="page-btn">«</button>
+                        <button class="page-btn active">1</button>
+                        <button class="page-btn">2</button>
+                        <button class="page-btn">3</button>
+                        <button class="page-btn">»</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ==================== DATA GENERATION ====================
+        const threatTypes = [
+            { type: 'Ransomware Attack', desc: 'Encrypted file detected on workstation' },
+            { type: 'Phishing Attempt', desc: 'Malicious email attachment blocked' },
+            { type: 'Brute Force Login', desc: 'Multiple failed login attempts detected' },
+            { type: 'Malware Detection', desc: 'Trojan signature identified in process' },
+            { type: 'Suspicious Network', desc: 'Unusual outbound traffic pattern' },
+            { type: 'Privilege Escalation', desc: 'Unauthorized admin access attempt' },
+            { type: 'Data Exfiltration', desc: 'Large data transfer to external IP' },
+            { type: 'SQL Injection', desc: 'Attack vector detected in web request' }
+        ];
+
+        const severities = ['critical', 'high', 'medium', 'low'];
+        const users = ['Alice Chen', 'Bob Wilson', 'Carol Smith', 'David Kim', 'Emma Davis'];
+        const endpoints = [
+            { name: 'Server-01', type: 'server' },
+            { name: 'WS-Admin', type: 'desktop' },
+            { name: 'DB-Primary', type: 'database' },
+            { name: 'FW-Edge', type: 'firewall' },
+            { name: 'Laptop-1', type: 'laptop' },
+            { name: 'Dev-Box', type: 'server' },
+            { name: 'WS-Finance', type: 'desktop' },
+            { name: 'Cloud-VM', type: 'cloud' },
+            { name: 'Router-Main', type: 'router' },
+            { name: 'WS-HR', type: 'desktop' },
+            { name: 'Backup-SRV', type: 'server' },
+            { name: 'Mobile-Dev', type: 'mobile' },
+            { name: 'IoT-Sensor', type: 'iot' },
+            { name: 'VPN-Gateway', type: 'gateway' },
+            { name: 'DNS-Server', type: 'server' },
+            { name: 'Workstation', type: 'desktop' }
+        ];
+
+        const threatLocations = [
+            { lat: 40.7128, lng: -74.0060, city: 'New York', severity: 'critical' },
+            { lat: 51.5074, lng: -0.1278, city: 'London', severity: 'high' },
+            { lat: 35.6762, lng: 139.6503, city: 'Tokyo', severity: 'medium' },
+            { lat: -33.8688, lng: 151.2093, city: 'Sydney', severity: 'high' },
+            { lat: 55.7558, lng: 37.6173, city: 'Moscow', severity: 'critical' },
+            { lat: 39.9042, lng: 116.4074, city: 'Beijing', severity: 'high' },
+            { lat: 19.0760, lng: 72.8777, city: 'Mumbai', severity: 'medium' },
+            { lat: -23.5505, lng: -46.6333, city: 'São Paulo', severity: 'medium' },
+            { lat: 52.5200, lng: 13.4050, city: 'Berlin', severity: 'high' },
+            { lat: 25.2048, lng: 55.2708, city: 'Dubai', severity: 'critical' }
+        ];
+
+        // ==================== INITIALIZATION ====================
+        let scoreValue = 87;
+        let networkChart;
+
+        function init() {
+            initMap();
+            initNetworkChart();
+            populateAlerts();
+            populateEndpoints();
+            populateIncidents();
+            animateScoreGauge();
+            setupEventListeners();
+            startRealTimeUpdates();
+        }
+
+        // ==================== MAP INITIALIZATION ====================
+        function initMap() {
+            const map = L.map('threatMap', {
+                center: [20, 0],
+                zoom: 2,
+                zoomControl: false,
+                attributionControl: false
+            });
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19
+            }).addTo(map);
+
+            // Add threat markers
+            threatLocations.forEach(threat => {
+                const marker = L.divIcon({
+                    className: 'threat-marker-wrapper',
+                    html: `<div class="threat-marker ${threat.severity}"></div>`,
+                    iconSize: [12, 12],
+                    iconAnchor: [6, 6]
+                });
+
+                L.marker([threat.lat, threat.lng], { icon: marker })
+                    .addTo(map)
+                    .bindPopup(`
+                        <div style="color: #1f2937; padding: 8px;">
+                            <strong>${threat.city}</strong><br>
+                            Threat Level: <span style="color: ${getSeverityColor(threat.severity)}; text-transform: uppercase;">${threat.severity}</span>
+                        </div>
+                    `);
+            });
+        }
+
+        function getSeverityColor(severity) {
+            const colors = {
+                critical: '#ff3366',
+                high: '#ffaa00',
+                medium: '#00d4ff',
+                low: '#9ca3af'
+            };
+            return colors[severity] || colors.low;
+        }
+
+        // ==================== NETWORK CHART ====================
+        function initNetworkChart() {
+            const ctx = document.getElementById('networkChart').getContext('2d');
+
+            const labels = [];
+            const inboundData = [];
+            const outboundData = [];
+            const blockedData = [];
+
+            for (let i = 0; i < 12; i++) {
+                labels.push(`${i}:00`);
+                inboundData.push(Math.random() * 80 + 20);
+                outboundData.push(Math.random() * 60 + 10);
+                blockedData.push(Math.random() * 20);
+            }
+
+            networkChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Inbound',
+                            data: inboundData,
+                            borderColor: '#00d4ff',
+                            backgroundColor: 'rgba(0, 212, 255, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            borderWidth: 2
+                        },
+                        {
+                            label: 'Outbound',
+                            data: outboundData,
+                            borderColor: '#00ff88',
+                            backgroundColor: 'rgba(0, 255, 136, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            borderWidth: 2
+                        },
+                        {
+                            label: 'Blocked',
+                            data: blockedData,
+                            borderColor: '#ff3366',
+                            backgroundColor: 'rgba(255, 51, 102, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            borderWidth: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: 'rgba(55, 65, 81, 0.5)',
+                                drawBorder: false
+                            },
+                            ticks: { color: '#9ca3af', font: { size: 10 } }
+                        },
+                        y: {
+                            grid: {
+                                color: 'rgba(55, 65, 81, 0.5)',
+                                drawBorder: false
+                            },
+                            ticks: { color: '#9ca3af', font: { size: 10 } }
+                        }
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    }
+                }
+            });
+        }
+
+        // ==================== ALERTS ====================
+        function populateAlerts() {
+            const alertList = document.getElementById('alertList');
+            alertList.innerHTML = '';
+
+            for (let i = 0; i < 8; i++) {
+                const threat = threatTypes[Math.floor(Math.random() * threatTypes.length)];
+                const severity = severities[Math.floor(Math.random() * severities.length)];
+                const minutesAgo = Math.floor(Math.random() * 60);
+
+                const alertHTML = `
+                    <div class="alert-item ${severity}">
+                        <div class="alert-header">
+                            <span class="alert-type">${threat.type}</span>
+                            <span class="alert-severity severity-${severity}">${severity}</span>
+                        </div>
+                        <div class="alert-description">${threat.desc}</div>
+                        <div class="alert-footer">
+                            <span class="alert-time">${minutesAgo} min ago</span>
+                            <div class="alert-actions">
+                                <button class="alert-action">View</button>
+                                <button class="alert-action">Dismiss</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                alertList.innerHTML += alertHTML;
+            }
+        }
+
+        // ==================== ENDPOINTS ====================
+        function populateEndpoints() {
+            const grid = document.getElementById('endpointsGrid');
+            grid.innerHTML = '';
+
+            const icons = {
+                server: '🖥️',
+                desktop: '💻',
+                laptop: '💻',
+                database: '🗄️',
+                firewall: '🔥',
+                cloud: '☁️',
+                router: '📡',
+                mobile: '📱',
+                iot: '📟',
+                gateway: '🌐'
+            };
+
+            endpoints.forEach(ep => {
+                const rand = Math.random();
+                let status = 'healthy';
+                if (rand > 0.9) status = 'compromised';
+                else if (rand > 0.75) status = 'warning';
+
+                grid.innerHTML += `
+                    <div class="endpoint-item ${status}" title="${ep.name}">
+                        <div class="endpoint-status status-${status}"></div>
+                        <div class="endpoint-icon">${icons[ep.type] || '🖥️'}</div>
+                        <div class="endpoint-label">${ep.name.substring(0, 6)}</div>
+                    </div>
+                `;
+            });
+        }
+
+        // ==================== INCIDENTS ====================
+        function populateIncidents() {
+            const tbody = document.getElementById('incidentsTable');
+            tbody.innerHTML = '';
+
+            const incidentTitles = [
+                'Ransomware Detected in Finance Dept',
+                'Suspicious PowerShell Execution',
+                'Unauthorized Access to Sensitive Data',
+                'DDoS Attack on Public API',
+                'Credential Stuffing Attack',
+                'Zero-Day Exploit Attempt',
+                'Insider Threat Investigation',
+                'Advanced Persistent Threat Detected',
+                'Cryptominer on Production Server',
+                'SQL Injection Attack Blocked'
+            ];
+
+            const statuses = ['active', 'investigating', 'resolved'];
+
+            for (let i = 0; i < 10; i++) {
+                const title = incidentTitles[i];
+                const severity = severities[Math.floor(Math.random() * severities.length)];
+                const status = statuses[Math.floor(Math.random() * statuses.length)];
+                const user = users[Math.floor(Math.random() * users.length)];
+                const hoursAgo = Math.floor(Math.random() * 48) + 1;
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><span class="incident-id">INC-${1000 + i}</span></td>
+                        <td>${title}</td>
+                        <td><span class="alert-severity severity-${severity}">${severity}</span></td>
+                        <td><span class="status-badge ${status}">
+                            ${status === 'active' ? '⚡' : status === 'investigating' ? '🔍' : '✓'}
+                            ${status.charAt(0).toUpperCase() + status.slice(1)}
+                        </span></td>
+                        <td>
+                            <div class="assignee">
+                                <div class="assignee-avatar">${user.split(' ').map(n => n[0]).join('')}</div>
+                                <span>${user}</span>
+                            </div>
+                        </td>
+                        <td>${hoursAgo}h ago</td>
+                    </tr>
+                `;
+            }
+        }
+
+        // ==================== SCORE ANIMATION ====================
+        function animateScoreGauge() {
+            const scoreFill = document.getElementById('scoreFill');
+            const circumference = 2 * Math.PI * 60; // r = 60
+            const targetOffset = circumference - (scoreValue / 100) * circumference;
+
+            setTimeout(() => {
+                scoreFill.style.strokeDashoffset = targetOffset;
+            }, 500);
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        function setupEventListeners() {
+            // Sidebar navigation
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.addEventListener('click', function() {
+                    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+                    this.classList.add('active');
+                });
+            });
+
+            // Filter buttons
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                });
+            });
+
+            // MITRE cell tooltips
+            document.querySelectorAll('.mitre-cell').forEach(cell => {
+                const technique = cell.getAttribute('data-technique');
+                if (technique) {
+                    cell.innerHTML = `<div class="mitre-tooltip">${technique}</div>`;
+                }
+            });
+        }
+
+        // ==================== REAL-TIME UPDATES ====================
+        function startRealTimeUpdates() {
+            // Update alerts every 15 seconds
+            setInterval(() => {
+                if (Math.random() > 0.5) {
+                    addNewAlert();
+                }
+            }, 15000);
+
+            // Update network chart every 10 seconds
+            setInterval(updateNetworkChart, 10000);
+
+            // Update statistics occasionally
+            setInterval(updateStatistics, 30000);
+        }
+
+        function addNewAlert() {
+            const threat = threatTypes[Math.floor(Math.random() * threatTypes.length)];
+            const severity = severities[Math.floor(Math.random() * severities.length)];
+
+            const alertHTML = `
+                <div class="alert-item ${severity}" style="animation: slideIn 0.3s ease;">
+                    <div class="alert-header">
+                        <span class="alert-type">${threat.type}</span>
+                        <span class="alert-severity severity-${severity}">${severity}</span>
+                    </div>
+                    <div class="alert-description">${threat.desc}</div>
+                    <div class="alert-footer">
+                        <span class="alert-time">Just now</span>
+                        <div class="alert-actions">
+                            <button class="alert-action">View</button>
+                            <button class="alert-action">Dismiss</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const alertList = document.getElementById('alertList');
+            alertList.insertAdjacentHTML('afterbegin', alertHTML);
+
+            // Remove oldest if more than 8
+            if (alertList.children.length > 8) {
+                alertList.removeChild(alertList.lastChild);
+            }
+
+            // Show toast for critical/high alerts
+            if (severity === 'critical' || severity === 'high') {
+                showToast(threat.type, threat.desc, severity);
+            }
+        }
+
+        function updateNetworkChart() {
+            const labels = networkChart.data.labels.slice(1);
+            labels.push(`${parseInt(labels[labels.length - 1].split(':')[0]) + 1}:00`);
+
+            networkChart.data.datasets[0].data.shift();
+            networkChart.data.datasets[0].data.push(Math.random() * 80 + 20);
+            networkChart.data.datasets[1].data.shift();
+            networkChart.data.datasets[1].data.push(Math.random() * 60 + 10);
+            networkChart.data.datasets[2].data.shift();
+            networkChart.data.datasets[2].data.push(Math.random() * 20);
+
+            networkChart.data.labels = labels;
+            networkChart.update('none');
+        }
+
+        function updateStatistics() {
+            const threatsEl = document.getElementById('threatsCount');
+            const blockedEl = document.getElementById('blockedCount');
+            const incidentsEl = document.getElementById('incidentsCount');
+
+            const threats = parseInt(threatsEl.textContent.replace(/,/g, '')) + Math.floor(Math.random() * 5);
+            const blocked = parseInt(blockedEl.textContent.replace(/,/g, '')) + Math.floor(Math.random() * 10);
+            const incidents = parseInt(incidentsEl.textContent) + (Math.random() > 0.7 ? 1 : 0);
+
+            threatsEl.textContent = threats.toLocaleString();
+            blockedEl.textContent = blocked.toLocaleString();
+            incidentsEl.textContent = incidents;
+        }
+
+        // ==================== TOAST NOTIFICATIONS ====================
+        function showToast(title, message, severity) {
+            const container = document.getElementById('toastContainer');
+
+            const icons = {
+                critical: '🚨',
+                high: '⚠️',
+                medium: 'ℹ️',
+                low: '💤'
+            };
+
+            const toastHTML = `
+                <div class="toast ${severity}">
+                    <div class="toast-icon">${icons[severity]}</div>
+                    <div class="toast-content">
+                        <div class="toast-title">${title}</div>
+                        <div class="toast-message">${message}</div>
+                    </div>
+                    <button class="toast-close" onclick="this.parentElement.remove()">×</button>
+                </div>
+            `;
+
+            container.insertAdjacentHTML('afterbegin', toastHTML);
+
+            // Auto remove after 5 seconds
+            setTimeout(() => {
+                const toast = container.querySelector('.toast');
+                if (toast) toast.remove();
+            }, 5000);
+        }
+
+        // Initialize on DOM ready
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+
+<script>
+/**
+ * Iframe 元素高亮注入脚本
+ * 需要在目标网站中引入此脚本来支持跨域 iframe 高亮功能
+ *
+ * 使用方法：
+ * 1. 将此脚本添加到目标网站的 HTML 中
+ * 2. 或通过浏览器扩展、用户脚本等方式注入
+ */
+
+(function () {
+  "use strict";
+
+  // 检查是否在 iframe 中
+  if (window.self === window.top) {
+    return; // 不在 iframe 中，不执行
+  }
+
+  // 检查是否已经初始化过
+  if (window.__iframeHighlightInitialized) {
+    return;
+  }
+  window.__iframeHighlightInitialized = true;
+  console.log("Iframe 高亮脚本已加载");
+
+  // 创建高亮覆盖层
+  var overlay = document.createElement("div");
+  overlay.id = "iframe-highlight-overlay";
+  overlay.style.cssText = "\n    position: fixed;\n    top: 0;\n    left: 0;\n    width: 100vw;\n    height: 100vh;\n    pointer-events: none;\n    z-index: 999999;\n    overflow: hidden;\n  ";
+
+  // 创建悬停高亮框（虚线边框）
+  var highlightBox = document.createElement("div");
+  highlightBox.id = "iframe-highlight-box";
+  highlightBox.style.cssText = "\n    position: absolute;\n    border: 2px dashed #007AFF;\n    background: rgba(0, 122, 255, 0.08);\n    pointer-events: none;\n    display: none;\n    transition: all 0.1s ease;\n    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);\n    border-radius: 2px;\n  ";
+
+  // 创建选中节点的常驻高亮框（实线边框）
+  var selectedBox = document.createElement("div");
+  selectedBox.id = "iframe-selected-box";
+  selectedBox.style.cssText = "\n    position: absolute;\n    border: 2px solid #007AFF;\n    pointer-events: none;\n    display: none;\n    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 8px rgba(255, 107, 53, 0.4);\n    border-radius: 2px;\n    z-index: 1000000;\n  ";
+
+  // 创建悬停标签显示
+  var tagLabel = document.createElement("div");
+  tagLabel.id = "iframe-tag-label";
+  tagLabel.style.cssText = "\n    position: absolute;\n    background: #007AFF;\n    color: white;\n    padding: 2px 6px;\n    font-size: 11px;\n    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;\n    border-radius: 2px;\n    pointer-events: none;\n    display: none;\n    white-space: nowrap;\n    z-index: 1000001;\n    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);\n    font-weight: 500;\n  ";
+
+  // 创建选中节点标签
+  var selectedLabel = document.createElement("div");
+  selectedLabel.id = "iframe-selected-label";
+  selectedLabel.style.cssText = "\n    position: absolute;\n    background: #007AFF;\n    color: white;\n    padding: 3px 8px;\n    font-size: 11px;\n    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;\n    border-radius: 3px;\n    pointer-events: none;\n    display: none;\n    white-space: nowrap;\n    z-index: 1000002;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);\n    font-weight: 600;\n  ";
+  overlay.appendChild(highlightBox);
+  overlay.appendChild(selectedBox);
+  overlay.appendChild(tagLabel);
+  overlay.appendChild(selectedLabel);
+  document.body.appendChild(overlay);
+
+  // 存储当前选中的元素
+  var selectedElement = null;
+  var highlightEnabled = false;
+
+  // 更新选中元素的高亮显示
+  function updateSelectedHighlight(element) {
+    console.log("updateSelectedHighlight called with:", element);
+    if (!element) {
+      selectedBox.style.display = "none";
+      selectedLabel.style.display = "none";
+      selectedElement = null;
+      console.log("Cleared selected highlight");
+      return;
+    }
+    selectedElement = element;
+    var rect = element.getBoundingClientRect();
+    console.log("Selected element rect:", rect);
+
+    // 更新选中高亮框位置
+    selectedBox.style.display = "block";
+    selectedBox.style.left = "".concat(rect.left - 2, "px");
+    selectedBox.style.top = "".concat(rect.top - 2, "px");
+    selectedBox.style.width = "".concat(rect.width + 4, "px");
+    selectedBox.style.height = "".concat(rect.height + 4, "px");
+
+    // 更新选中标签位置和内容
+    selectedLabel.style.display = "block";
+    selectedLabel.textContent = "\u2713 <".concat(element.tagName.toLowerCase(), ">");
+
+    // 计算标签位置，确保不超出视窗
+    var labelTop = rect.top - 28;
+    var labelLeft = rect.left;
+
+    // 如果标签会超出顶部，显示在元素下方
+    if (labelTop < 5) {
+      labelTop = rect.bottom + 5;
+    }
+
+    // 如果标签会超出右侧，向左调整
+    var labelWidth = selectedLabel.offsetWidth || 100; // 预估宽度
+    if (labelLeft + labelWidth > window.innerWidth - 10) {
+      labelLeft = window.innerWidth - labelWidth - 10;
+    }
+    selectedLabel.style.left = "".concat(Math.max(5, labelLeft), "px");
+    selectedLabel.style.top = "".concat(labelTop, "px");
+    console.log("Selected highlight positioned at:", {
+      left: selectedBox.style.left,
+      top: selectedBox.style.top,
+      width: selectedBox.style.width,
+      height: selectedBox.style.height
+    });
+  }
+  function getElementSelector(element) {
+    if (!(element instanceof Element)) throw new Error('Argument must be a DOM element');
+    var segments = [];
+    var current = element;
+    while (current !== document.documentElement) {
+      var selector = '';
+      // 优先检查唯一ID
+      if (current.id && document.querySelectorAll("#".concat(current.id)).length === 1) {
+        segments.unshift("#".concat(current.id));
+        break; // ID唯一，无需继续向上
+      }
+
+      // 生成类名选择器（取第一个有效类名）
+      var classes = Array.from(current.classList).filter(function (c) {
+        return !c.startsWith('js-');
+      });
+      var className = classes.length > 0 ? ".".concat(classes[0]) : '';
+
+      // 生成位置索引（nth-child）
+      var tag = current.tagName.toLowerCase();
+      if (!className) {
+        var siblings = Array.from(current.parentNode.children);
+        var index = siblings.findIndex(function (el) {
+          return el === current;
+        }) + 1;
+        selector = "".concat(tag, ":nth-child(").concat(index, ")");
+      } else {
+        selector = className;
+      }
+      segments.unshift(selector);
+      current = current.parentElement;
+    }
+
+    // 处理根元素
+    if (current === document.documentElement) {
+      segments.unshift('html');
+    }
+    return segments.join(' > ');
+  }
+
+  // 获取元素文本内容
+  function getElementText(element) {
+    var _element$textContent;
+    if (element.tagName === "INPUT") {
+      return element.value || element.placeholder || "";
+    }
+    if (element.tagName === "TEXTAREA") {
+      return element.value || element.placeholder || "";
+    }
+    var text = ((_element$textContent = element.textContent) === null || _element$textContent === void 0 ? void 0 : _element$textContent.trim()) || "";
+    return text.length > 50 ? text.substring(0, 50) + "..." : text;
+  }
+
+  // 获取元素属性信息
+  function getElementAttributes(element) {
+    var attrs = {};
+    for (var i = 0; i < element.attributes.length; i++) {
+      var attr = element.attributes[i];
+      attrs[attr.name] = attr.value;
+    }
+    return attrs;
+  }
+
+  // 鼠标悬停事件处理
+  function handleMouseOver(e) {
+    if (!highlightEnabled) return;
+    var target = e.target;
+    if (!target || target === overlay || target === highlightBox || target === tagLabel || target === selectedBox || target === selectedLabel) {
+      return;
+    }
+
+    // 避免高亮 html 和 body 元素
+    if (target === document.documentElement || target === document.body) {
+      return;
+    }
+
+    // 如果是已选中的元素，不显示悬停高亮
+    if (target === selectedElement) {
+      highlightBox.style.display = "none";
+      tagLabel.style.display = "none";
+      return;
+    }
+    var rect = target.getBoundingClientRect();
+    var selector = getElementSelector(target);
+    var text = getElementText(target);
+    var attributes = getElementAttributes(target);
+
+    // 更新悬停高亮框位置
+    highlightBox.style.display = "block";
+    highlightBox.style.left = "".concat(rect.left - 2, "px");
+    highlightBox.style.top = "".concat(rect.top - 2, "px");
+    highlightBox.style.width = "".concat(rect.width + 4, "px");
+    highlightBox.style.height = "".concat(rect.height + 4, "px");
+
+    // 更新标签位置和内容
+    tagLabel.style.display = "block";
+    tagLabel.textContent = "<".concat(target.tagName.toLowerCase(), ">");
+
+    // 计算标签位置，确保不超出视窗
+    var labelTop = rect.top - 22;
+    var labelLeft = rect.left;
+
+    // 如果标签会超出顶部，显示在元素下方
+    if (labelTop < 0) {
+      labelTop = rect.bottom + 5;
+    }
+
+    // 如果标签会超出右侧，向左调整
+    if (labelLeft + tagLabel.offsetWidth > window.innerWidth) {
+      labelLeft = window.innerWidth - tagLabel.offsetWidth - 5;
+    }
+    tagLabel.style.left = "".concat(Math.max(0, labelLeft), "px");
+    tagLabel.style.top = "".concat(labelTop, "px");
+
+    // 发送消息到父窗口
+    var elementInfo = {
+      tagName: target.tagName.toLowerCase(),
+      rect: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        x: rect.x,
+        y: rect.y
+      },
+      selector: selector,
+      text: text,
+      attributes: attributes,
+      url: window.location.href,
+      path: window.location.pathname,
+      timestamp: Date.now()
+    };
+    try {
+      window.parent.postMessage({
+        type: "iframe-element-hover",
+        data: elementInfo,
+        source: "iframe-highlight-injector"
+      }, "*");
+    } catch (error) {
+      console.warn("无法发送消息到父窗口:", error);
+    }
+  }
+
+  // 鼠标离开事件处理
+  function handleMouseOut(e) {
+    if (!highlightEnabled) return;
+    var relatedTarget = e.relatedTarget;
+
+    // 如果鼠标移动到高亮相关元素上，不隐藏高亮
+    if (relatedTarget && (relatedTarget === highlightBox || relatedTarget === tagLabel || relatedTarget === overlay || relatedTarget === selectedBox || relatedTarget === selectedLabel)) {
+      return;
+    }
+    highlightBox.style.display = "none";
+    tagLabel.style.display = "none";
+    try {
+      window.parent.postMessage({
+        type: "iframe-element-hover",
+        data: null,
+        source: "iframe-highlight-injector"
+      }, "*");
+    } catch (error) {
+      console.warn("无法发送消息到父窗口:", error);
+    }
+  }
+
+  // 点击事件处理
+  function handleClick(e) {
+    var target = e.target;
+    if (!target || target === overlay || target === highlightBox || target === tagLabel || target === selectedBox || target === selectedLabel) {
+      return;
+    }
+
+    // 避免处理 html 和 body 元素
+    if (target === document.documentElement || target === document.body) {
+      return;
+    }
+
+    // 检查是否是交互元素，这些元素需要保留默认行为
+    var isInteractiveElement = ['input', 'textarea', 'select', 'button', 'a'].includes(target.tagName.toLowerCase());
+
+    // 如果高亮功能启用，对于非交互元素阻止默认行为和事件传播
+    if (highlightEnabled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    var rect = target.getBoundingClientRect();
+    var selector = getElementSelector(target);
+    var text = getElementText(target);
+    var attributes = getElementAttributes(target);
+    console.log("Element clicked:", {
+      tagName: target.tagName,
+      selector: selector,
+      rect: rect
+    });
+
+    // 立即更新选中高亮
+    updateSelectedHighlight(target);
+
+    // 隐藏悬停高亮，因为现在是选中状态
+    highlightBox.style.display = "none";
+    tagLabel.style.display = "none";
+    var elementInfo = {
+      tagName: target.tagName.toLowerCase(),
+      rect: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        x: rect.x,
+        y: rect.y
+      },
+      selector: selector,
+      text: text,
+      attributes: attributes,
+      url: window.location.href,
+      path: window.location.pathname,
+      timestamp: Date.now()
+    };
+    try {
+      window.parent.postMessage({
+        type: "iframe-element-click",
+        data: elementInfo,
+        source: "iframe-highlight-injector"
+      }, "*");
+    } catch (error) {
+      console.warn("无法发送消息到父窗口:", error);
+    }
+  }
+
+  // 监听来自父窗口的消息
+  function handleParentMessage(event) {
+    console.log("Received message from parent:", event.data);
+    if (event.data.type === "iframe-highlight-toggle") {
+      var enabled = event.data.enabled;
+      console.log("Highlight toggle:", enabled);
+      if (enabled) {
+        enableHighlight();
+      } else {
+        disableHighlight();
+      }
+    } else if (event.data.type === "enable-iframe-highlight") {
+      console.log("Enable iframe highlight");
+      enableHighlight();
+    } else if (event.data.type === "disable-iframe-highlight") {
+      console.log("Disable iframe highlight");
+      disableHighlight();
+    } else if (event.data.type === "toggle-iframe-highlight") {
+      var _enabled = event.data.enabled !== undefined ? event.data.enabled : !highlightEnabled;
+      console.log("Toggle iframe highlight to:", _enabled);
+      if (_enabled) {
+        enableHighlight();
+      } else {
+        disableHighlight();
+      }
+    } else if (event.data.type === "update-selected-element") {
+      var selector = event.data.selector;
+      console.log("Update selected element with selector:", selector);
+      if (selector) {
+        try {
+          var element = document.querySelector(selector);
+          console.log("Found element by selector:", element);
+          updateSelectedHighlight(element);
+        } catch (error) {
+          console.warn("Failed to select element:", error);
+          updateSelectedHighlight(null);
+        }
+      } else {
+        updateSelectedHighlight(null);
+      }
+    } else if (event.data.type === "clear-selected-element") {
+      console.log("Clear selected element");
+      updateSelectedHighlight(null);
+    }
+  }
+
+  // 启用高亮功能
+  function enableHighlight() {
+    console.log("Enabling highlight");
+    document.addEventListener("mouseover", handleMouseOver, true);
+    document.addEventListener("mouseout", handleMouseOut, true);
+    document.addEventListener("click", handleClick, true);
+    highlightEnabled = true;
+    overlay.style.display = "block";
+  }
+
+  // 禁用高亮功能
+  function disableHighlight() {
+    console.log("Disabling highlight");
+    highlightEnabled = false;
+    // 保持事件监听器，但通过 highlightEnabled 变量控制行为
+    // 这样可以保留选中状态的显示
+    highlightBox.style.display = "none";
+    tagLabel.style.display = "none";
+    // 不隐藏 selectedBox 和 selectedLabel，保留选中状态
+  }
+
+  // 完全禁用高亮功能（移除所有监听器）
+  function fullyDisableHighlight() {
+    console.log("Fully disabling highlight");
+    highlightEnabled = false;
+    document.removeEventListener("mouseover", handleMouseOver, true);
+    document.removeEventListener("mouseout", handleMouseOut, true);
+    document.removeEventListener("click", handleClick, true);
+    overlay.style.display = "none";
+    highlightBox.style.display = "none";
+    tagLabel.style.display = "none";
+    selectedBox.style.display = "none";
+    selectedLabel.style.display = "none";
+  }
+
+  // 添加事件监听
+  enableHighlight();
+  window.addEventListener("message", handleParentMessage);
+
+  // 暴露全局函数供外部调用
+  window.__iframeHighlightControl = {
+    enable: enableHighlight,
+    disable: disableHighlight,
+    fullyDisable: fullyDisableHighlight,
+    isEnabled: function isEnabled() {
+      return highlightEnabled;
+    },
+    getSelectedElement: function getSelectedElement() {
+      return selectedElement;
+    },
+    updateSelected: updateSelectedHighlight,
+    // 通过消息发送开关控制
+    sendToggleMessage: function sendToggleMessage(enabled) {
+      window.parent.postMessage({
+        type: 'iframe-highlight-status',
+        enabled: enabled || highlightEnabled,
+        source: 'iframe-highlight-injector'
+      }, '*');
+    }
+  };
+
+  // 通知父窗口脚本已加载
+  try {
+    window.parent.postMessage({
+      type: "iframe-highlight-ready",
+      data: {
+        url: window.location.href,
+        userAgent: navigator.userAgent,
+        timestamp: Date.now()
+      },
+      source: "iframe-highlight-injector"
+    }, "*");
+  } catch (error) {
+    console.warn("无法发送就绪消息到父窗口:", error);
+  }
+
+  // 清理函数
+  window.__iframeHighlightCleanup = function () {
+    fullyDisableHighlight();
+    window.removeEventListener("message", handleParentMessage);
+    if (overlay.parentElement) {
+      overlay.parentElement.removeChild(overlay);
+    }
+    delete window.__iframeHighlightInitialized;
+    delete window.__iframeHighlightCleanup;
+  };
+})();
+
+</script>
+</body>
+</html>
